@@ -1,0 +1,5 @@
+descriptor,dim,bytes,FPR95 (percent)
+SIFT (same patches),128,512,24.1
+"ours, untrained",64,256,61.91
+"ours, trained",64,256,0.95
+"ours, trained, binary (sign)",64,8,8.24

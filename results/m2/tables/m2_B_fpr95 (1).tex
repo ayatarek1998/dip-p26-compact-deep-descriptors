@@ -1,0 +1,14 @@
+\begin{table}
+\caption{Patch verification on the validation pairs (PhotoTour Liberty (train) / Notre Dame (val)). FPR95: lower is better.}
+\label{tab:fpr95}
+\begin{tabular}{lrrr}
+\toprule
+descriptor & dim & bytes & FPR95 (percent) \\
+\midrule
+SIFT (same patches) & 128 & 512 & 24.10 \\
+ours, untrained & 64 & 256 & 61.91 \\
+ours, trained & 64 & 256 & 0.95 \\
+ours, trained, binary (sign) & 64 & 8 & 8.24 \\
+\bottomrule
+\end{tabular}
+\end{table}
