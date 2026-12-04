@@ -1,0 +1,5 @@
+method,ms/image (detect+describe),ms describe only,bytes/desc
+SIFT,488.8,248.9,512
+ORB,23.7,,32
+Ours (CPU),2074.4,1749.0,256
+Ours (GPU),443.9,60.5,256
