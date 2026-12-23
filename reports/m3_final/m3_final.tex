@@ -1,0 +1,674 @@
+\documentclass[11pt]{article}
+
+% ============================================================
+% Milestone 3 -- Final Report Template
+% DIP Team Project
+% ============================================================
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[round]{natbib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black, urlcolor=blue!50!black}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\title{\LARGE Compact Learned Local Descriptors vs.\ Classical SIFT and ORB for Image Matching \\[4pt]
+\large Final Report}
+\author{
+  Aya Sami Ahmed Salem \and
+  Aya Tarek Mohamed Ali \and
+  Laila Yehia Mohamed Abdelrehim Elgindi
+}
+\date{Milestone 3 --- December 26, 2026 \\{} CSE 681 --- Digital Image Processing}
+
+\begin{document}
+\maketitle
+
+% ------------------------------------------------------------
+\begin{abstract}
+We study whether a small learned CNN can replace the hand-crafted SIFT descriptor in a classical matching pipeline. We
+keep the SIFT keypoint detector, mutual nearest-neighbour matching and RANSAC, and change only the vector that
+describes each keypoint. The descriptor is an L2-Net/HardNet-style network with 0.6M parameters, trained for 37 minutes on
+a single T4 GPU on PhotoTour Liberty. Its float version has 128 dimensions (512 bytes) and its binary version 128 bits
+(16 bytes). The patch size and model size were chosen on 20 HPatches validation sequences. All results are reported on
+the remaining 88 sequences (440 image pairs), which were never used for a design choice. Our descriptor raises the mean
+matching accuracy at 3\,px from 0.509 (SIFT) and 0.520 (RootSIFT) to 0.585 and the homography accuracy at 3\,px from
+0.732 and 0.745 to 0.780. It is better than SIFT on 421 of the 440 pairs (Wilcoxon $p < 10^{-70}$). The 16-byte binary
+version beats ORB (32 bytes) on homography accuracy (0.745 vs.\ 0.584) and equals RootSIFT, at 1/32 of RootSIFT's
+memory. The cost is speed: on one CPU thread our pipeline is about 5$\times$ slower than SIFT, while on the GPU the
+descriptor itself takes 75\,ms for 2000 keypoints. A controlled ablation shows that descriptor size matters more than
+network width, and that the float descriptor needs the same 512 bytes as SIFT to reach its best accuracy: the learned
+descriptor is more accurate at the same size, and compact only in its binary form.
+\end{abstract}
+
+% ------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+Matching local features between two images is the first step of image registration, panorama stitching, visual
+localization and 3D reconstruction. The classical pipeline from the course (Week~9) detects keypoints, describes a
+small neighbourhood around each of them with a fixed rule, matches the descriptors and fits a geometric model with
+RANSAC. SIFT \citep{lowe2004sift} is accurate but has a 128-dimensional float descriptor (512 bytes) and is slow on a
+CPU; ORB \citep{rublee2011orb} is about 20 times faster and stores 32 bytes, but is less accurate, especially under
+viewpoint change. Learned descriptors are more accurate, but most recent ones are large networks that run on a GPU.
+
+We ask how small a learned descriptor can be while still helping, and what it costs in time. To make the comparison
+clean, we change only one part of the classical pipeline: the descriptor. Every method except ORB uses the same SIFT
+keypoints, the same matching rule and the same RANSAC settings, so any difference between methods comes from the
+descriptor alone.
+
+\paragraph{What we did.} We trained a small CNN on PhotoTour patches, chose its patch size and size on a validation
+split of HPatches, and compared it on a held-out test split with SIFT, RootSIFT and ORB, with paired significance tests,
+speed measured under a fixed protocol, and a registration demo. We also ran an ablation over network width and
+descriptor size, and checked our baseline against published numbers.
+
+\paragraph{Findings.} (i) On the test split our descriptor is better than SIFT and RootSIFT on both matching accuracy
+($+0.076$ and $+0.066$ MMA@3) and homography accuracy ($+0.048$ and $+0.034$ H-acc@3); the gain is consistent across
+pairs and holds for both illumination and viewpoint changes. (ii) Its sign gives a 16-byte binary descriptor that
+beats ORB by a wide margin on homography accuracy and matches RootSIFT. (iii) The float descriptor is \emph{not}
+smaller than SIFT: under our selection rule the best trade-off was 128 dimensions (512 bytes). Smaller versions (256
+and 128 bytes) are still better than SIFT, but lose 0.01--0.04 MMA@3. (iv) On a CPU the CNN is the bottleneck (about
+5$\times$ slower than SIFT); on a GPU it is fast.
+
+% ------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Hand-crafted descriptors.} SIFT \citep{lowe2004sift} builds histograms of gradient orientations on a grid
+around a keypoint whose scale and orientation have been normalised. RootSIFT \citep{arandjelovic2012rootsift}
+L1-normalises the SIFT vector and takes its square root, so that L2 distance between RootSIFT vectors equals the
+Hellinger kernel on the original histograms; it is a free improvement and the stronger classical baseline we use. ORB
+\citep{rublee2011orb} compares 256 pairs of pixel intensities around an oriented FAST corner and stores the result as a
+binary string compared with the Hamming distance; it sets the speed and memory target for our binary version.
+
+\paragraph{Learned patch descriptors.} Patch descriptors replace the hand-made rule by a CNN trained on matching and
+non-matching patches. The PhotoTour dataset \citep{winder2007learning,brown2011phototour}, built from Photo Tourism
+reconstructions \citep{snavely2006photo}, provides such patches and the FPR95 metric. L2-Net \citep{tian2017l2net}
+introduced a small fully convolutional network for $32\times32$ patches with a 128-dimensional L2-normalised output, and
+HardNet \citep{mishchuk2017hardnet} trained the same architecture with a hardest-in-batch triplet loss. Our network
+follows this design, made smaller by a width parameter.
+
+\paragraph{Joint detection and description.} SuperPoint \citep{detone2018superpoint} and D2-Net
+\citep{dusmanu2019d2net} learn the detector and the descriptor together on full images. They also defined the two
+evaluation protocols we use: homography accuracy from the estimated homography's corner error (SuperPoint) and mean
+matching accuracy on a 108-sequence subset of HPatches (D2-Net). We do not learn a detector, so that the effect of the
+descriptor can be measured on its own.
+
+\paragraph{Efficient recent methods.} Recent work aims to make learned features cheaper. ALIKED
+\citep{zhao2023aliked} is a lightweight keypoint and descriptor network, and XFeat \citep{potje2024xfeat} is designed
+for fast CPU inference. LightGlue \citep{lindenberger2023lightglue} improves the matching stage with an attention-based
+matcher. Our study is narrower: it keeps the classical detector and matcher and measures how the accuracy, speed and
+memory of the descriptor change as the network is made smaller, including a binary output.
+
+\paragraph{Benchmarks and reproducibility.} HPatches \citep{balntas2017hpatches} provides image sequences with
+ground-truth homographies. Published numbers for the same classical baselines vary between papers:
+\citet{shrestha2023residual} re-evaluate SIFT, ORB and SuperPoint with SuperPoint's settings and report values 0.1--0.2
+higher than the original paper. We take this into account when we compare our baseline with published numbers
+(Section~\ref{sec:baselines}).
+
+% ------------------------------------------------------------
+\section{Method}
+\label{sec:method}
+Figure~\ref{fig:arch} shows the full pipeline.
+
+\paragraph{Keypoints and patches.} Keypoints are detected with OpenCV SIFT (up to 2000 per image). For each keypoint
+with position $(x,y)$, size $s$ and orientation $\theta$, we cut a $32\times32$ patch that covers a square of side
+$10s$ around the keypoint, rotated by $\theta$, with one affine warp (bilinear interpolation, border replicated).
+The window factor 10 was chosen on the validation split (Section~\ref{sec:ablation}); M1 and M2 used 6.
+
+\paragraph{Network.} The CNN follows L2-Net/HardNet \citep{tian2017l2net,mishchuk2017hardnet} with base width $w=16$:
+each patch is normalised to zero mean and unit standard deviation; then six $3\times3$ convolutions with $w, w, 2w,
+2w, 4w, 4w$ channels (the third and fifth with stride 2, so $32\to16\to8$ pixels), each followed by batch normalisation
+without learned scale/shift and ReLU; dropout 0.1; and an $8\times8$ convolution to $d=128$ outputs with batch
+normalisation. The output is L2-normalised. The network has 595{,}856 parameters. The \textbf{float descriptor} is the
+128 values (512 bytes in float32), compared with L2 distance. The \textbf{binary descriptor} keeps only the sign of
+each value (128 bits = 16 bytes), compared with the Hamming distance; it is computed from the same network without
+retraining.
+
+\paragraph{Training.} We train on all 450{,}092 PhotoTour Liberty patches (161{,}072 3D points), reduced from
+$64\times64$ to $32\times32$ by $2\times2$ averaging. Each step samples 512 different 3D points and two patches of each,
+applies the same random $90^\circ$ rotation and horizontal flip to both patches, and uses the HardNet loss
+\citep{mishchuk2017hardnet}: for each anchor--positive pair, the hardest negative is the closest non-matching
+descriptor in the batch (searched in both directions), and the loss is $\max(0,\,1 + d(a,p) - d(a,n))$ averaged over
+the batch. We use Adam (learning rate $10^{-3}$, weight decay $10^{-4}$) with a cosine schedule for 20 epochs of 1000
+steps, seed 42. After each epoch we measure FPR95 on 20{,}000 official Notre Dame match/non-match pairs and keep the
+best checkpoint (epoch 16: FPR95 0.66\%, against 24.10\% for SIFT on the same patches; binary 5.40\%). Training took
+37.5 minutes on a Tesla T4 (Appendix, Figure~\ref{fig:training}).
+
+\paragraph{Matching and geometry.} Descriptors are matched with mutual nearest neighbour (OpenCV brute-force matcher
+with cross-check). The homography is estimated with OpenCV RANSAC (3\,px threshold, 5000 iterations, confidence
+0.999, fixed seed), using the matches in the order OpenCV returns them.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/architecture.png}
+\caption{Pipeline. Only the green part is learned; SIFT, RootSIFT, Ours and Ours-bin use the same SIFT keypoints, so
+the methods differ only in the descriptor. ORB uses its own detector.}
+\label{fig:arch}
+\end{figure}
+
+% ------------------------------------------------------------
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Dataset}
+\paragraph{Evaluation.} We use the HPatches \emph{sequences} release \citep{balntas2017hpatches} (MIT license), with
+the D2-Net protocol \citep{dusmanu2019d2net}: the 8 very high-resolution sequences are removed, leaving 108 sequences
+(52 illumination, 56 viewpoint). Image~1 of each sequence is matched to images 2--6 using the provided ground-truth
+homographies (540 pairs, full resolution, grayscale). Sequences taken from earlier datasets are credited to their
+sources \citep{jacobs2007amos,aanaes2012dtu,cordes2011han,mikolajczyk2005oxford,vonikakis2012phos,yu2011asift}.
+
+\paragraph{Validation / test split.} Choosing the patch size and the model size on the same pairs used for the final
+numbers would make our results optimistic. We therefore split the 108 sequences once, before running the ablations:
+with seed 42, 10 illumination and 10 viewpoint sequences form the \textbf{validation split} (100 pairs; listed in
+Appendix~\ref{sec:appendix}), and the remaining \textbf{88 sequences} (42 illumination, 46 viewpoint; 440 pairs) form
+the \textbf{test split}. All design choices use only the validation split and Notre Dame; all results in
+Section~\ref{sec:results} are on the test split. For comparison with M2, the appendix also gives all 108 sequences.
+
+\paragraph{Training data.} PhotoTour Liberty (training) and Notre Dame (validation, FPR95) \citep{brown2011phototour}.
+Torchvision's download links no longer work, so we used the same files hosted by the HardNet authors (checksums
+verified). No HPatches image is used for training.
+
+\subsection{Baseline(s)}
+\label{sec:baselines}
+\paragraph{Baselines.} (1) \textbf{SIFT}: OpenCV, up to 2000 keypoints, L2 distance. (2) \textbf{RootSIFT}
+\citep{arandjelovic2012rootsift}: the same SIFT descriptors, L1-normalised and square-rooted; the strongest classical
+baseline at the same size. (3) \textbf{ORB}: OpenCV, up to 2000 keypoints, its own detector, Hamming distance. All use
+the same matching and RANSAC as ours. As a sensitivity check we also run Lowe's ratio test (0.8) instead of mutual
+nearest neighbour for SIFT and ours. M2 also evaluated Harris+SIFT; it was worse than SIFT (H-acc@3 0.578 vs.\ 0.728)
+and is not repeated here.
+
+\paragraph{Reproduction.} Our M3 SIFT and ORB numbers on all 108 sequences are identical to M1 and M2 (MMA@3 0.507
+and 0.485, H-acc@3 0.728 and 0.583), and the RootSIFT numbers from Student~A's and Student~C's independent notebooks
+agree (H-acc@3 0.743 and 0.745 on the test split, a difference of one pair). No published paper uses our exact protocol,
+so we also re-ran SIFT and ORB with the SuperPoint settings \citep{detone2018superpoint}: all 116 sequences, images
+resized to $480\times640$, up to 1000 keypoints, nearest-neighbour matching with cross-check, OpenCV RANSAC.
+Table~\ref{tab:repro} compares the result with two published evaluations that use these settings. Our numbers are
+0.11--0.17 above the original SuperPoint paper and slightly below \citet{shrestha2023residual} for SIFT (and slightly
+above for ORB). The two published evaluations themselves differ by up to 0.20 for the same methods, so the gap is
+within the variation between papers; it is likely due to OpenCV versions, detector defaults and matching details
+(the SuperPoint paper only states ``nearest neighbour''). The ordering (SIFT clearly above ORB at every threshold) is
+the same in all three.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Reproduction with the SuperPoint protocol (116 sequences, $480\times640$, up to 1000 keypoints): homography
+accuracy at $\varepsilon = 1, 3, 5$\,px. SuperPoint rows are published numbers only (not run by us).}
+\label{tab:repro}
+\begin{tabular}{@{}lccc|ccc|ccc@{}}
+\toprule
+ & \multicolumn{3}{c|}{\textbf{\citet{detone2018superpoint}}} & \multicolumn{3}{c|}{\textbf{\citet{shrestha2023residual}}} & \multicolumn{3}{c}{\textbf{Our run}} \\
+\textbf{Method} & $\varepsilon{=}1$ & 3 & 5 & 1 & 3 & 5 & 1 & 3 & 5 \\
+\midrule
+SIFT       & 0.424 & 0.676 & 0.759 & 0.590 & 0.867 & 0.914 & 0.541 & 0.838 & 0.891 \\
+ORB        & 0.150 & 0.395 & 0.538 & 0.217 & 0.528 & 0.621 & 0.257 & 0.569 & 0.707 \\
+SuperPoint & 0.310 & 0.684 & 0.829 & 0.509 & 0.834 & 0.900 & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrics \& Protocol}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{MMA@$t$} (mean matching accuracy, \citealp{dusmanu2019d2net}): for each pair, the fraction of matches
+        whose keypoint in image~1, mapped by the ground-truth homography, lands within $t$ pixels of its matched
+        keypoint in image~2; averaged over pairs; $t = 1,\dots,10$\,px (0 if a pair has no matches).
+  \item \textbf{H-acc@$t$} (homography accuracy, \citealp{detone2018superpoint}): the estimated homography is correct
+        if the four image corners it maps are on average within $t$ pixels of where the ground truth maps them;
+        $t=1,3,5$\,px; a failed estimation counts as incorrect. We also report the \textbf{median corner error} (the
+        mean is dominated by a few failures of hundreds of pixels).
+  \item \textbf{FPR95} (PhotoTour): the fraction of non-matching patch pairs accepted at the distance threshold that
+        accepts 95\% of the matching pairs (lower is better). Used for training and model selection only.
+  \item \textbf{Speed}: time per image for detection and description, on 1 CPU thread (and separately on a T4 GPU for
+        our descriptor), 2 warm-up runs, median of 10 runs, on 10 fixed HPatches images (seed 42); ``describe only''
+        is the time to describe the same 2000 SIFT keypoints. \textbf{Memory}: bytes per descriptor.
+  \item \textbf{Statistics}: every comparison is paired (same image pair). For MMA@3 we use the Wilcoxon signed-rank
+        test and the sign test; for H-acc@3 (0 or 1 per pair), the exact McNemar test. 95\% confidence intervals of
+        the mean difference come from a bootstrap with 10{,}000 resamples of whole \emph{sequences}, because the five
+        pairs of a sequence share the same scene and are not independent.
+  \item \textbf{Seeds}: one training run (seed 42); the RANSAC seed is fixed to 42 for every pair. We did not have the
+        compute budget for several training seeds (Section~\ref{sec:discussion}).
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\paragraph{Main comparison.} Table~\ref{tab:main} gives the final results on the 440 test pairs and
+Figure~\ref{fig:mma} the MMA curves.
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Ours vs.\ SIFT and RootSIFT} (same keypoints, same size): ours is best at every MMA threshold
+        and at H-acc@3 and H-acc@5. The only exception is H-acc@1, where SIFT (0.459), RootSIFT (0.468) and ours
+        (0.457) are equal within one or two pairs: at 1\,px the keypoint localisation, which is the same for all three,
+        limits the result.
+  \item \textbf{Ours-bin vs.\ ORB}: with half of ORB's memory (16 vs.\ 32 bytes), the binary version has higher
+        MMA@3 (0.533 vs.\ 0.482) and much higher H-acc@3 (0.745 vs.\ 0.584). It reaches the same H-acc@3 as RootSIFT
+        (0.745) with 1/32 of its memory and is also better than SIFT on MMA@3.
+  \item \textbf{Ratio test}: it keeps fewer matches (472 instead of 740 for ours) of which a larger share is correct,
+        so MMA@3 rises for both methods (ours 0.831, SIFT 0.683), and ours stays ahead. However, H-acc@3 is lower with
+        the ratio test than with mutual nearest neighbour for both methods, because RANSAC already removes most wrong
+        matches and the ratio test also removes correct ones. Mutual nearest neighbour remains our main protocol.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Final comparison on the HPatches test split (88 sequences, 440 pairs, never used for any design choice).
+2000 keypoints; mutual nearest-neighbour matching except the ``ratio 0.8'' rows. CPU = ms per image (detect + describe,
+1 thread, Table~\ref{tab:timing}). Med.\ err = median corner error. Best of the main rows in bold.}
+\label{tab:main}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{MMA@1} & \textbf{MMA@3} & \textbf{MMA@5} & \textbf{MMA@10} & \textbf{H@1} & \textbf{H@3} & \textbf{H@5} & \textbf{Med.\ err (px)} & \textbf{Bytes} & \textbf{CPU ms} \\
+\midrule
+SIFT     & 0.355 & 0.509 & 0.541 & 0.556 & 0.459 & 0.732 & 0.832 & 1.20 & 512 & 410 \\
+RootSIFT & 0.360 & 0.520 & 0.554 & 0.570 & \textbf{0.468} & 0.745 & 0.855 & \textbf{1.15} & 512 & 507 \\
+ORB      & 0.250 & 0.482 & 0.534 & 0.556 & 0.273 & 0.584 & 0.707 & 2.07 & 32 & \textbf{23} \\
+Ours     & \textbf{0.389} & \textbf{0.585} & \textbf{0.634} & \textbf{0.662} & 0.457 & \textbf{0.780} & \textbf{0.873} & 1.16 & 512 & 2225 \\
+Ours-bin & 0.364 & 0.533 & 0.572 & 0.593 & \textbf{0.468} & 0.745 & 0.852 & 1.18 & \textbf{16} & 2225 \\
+\midrule
+SIFT (ratio 0.8) & 0.471 & 0.683 & 0.725 & 0.744 & 0.443 & 0.702 & 0.827 & 1.29 & 512 & 410 \\
+Ours (ratio 0.8) & 0.551 & 0.831 & 0.890 & 0.916 & 0.432 & 0.734 & 0.839 & 1.33 & 512 & 2225 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Illumination and viewpoint.} The gain holds for both kinds of change (Table~\ref{tab:kind}). Under
+illumination change ours improves MMA@3 by $+0.075$ and H-acc@3 by $+0.033$ over SIFT; under viewpoint change by
+$+0.077$ and $+0.061$. Viewpoint change remains the hard case for every method: H-acc@1 is only 0.34--0.37 for all
+SIFT-keypoint methods, and ORB loses most (H-acc@3 from 0.733 to 0.448).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Test split by type of change (42 illumination and 46 viewpoint sequences).}
+\label{tab:kind}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+\textbf{Subset} & \textbf{Method} & \textbf{MMA@3} & \textbf{H@1} & \textbf{H@3} & \textbf{H@5} & \textbf{Med.\ err (px)} \\
+\midrule
+illumination & SIFT     & 0.488 & 0.595 & 0.843 & 0.910 & 0.73 \\
+             & RootSIFT & 0.499 & 0.581 & 0.852 & 0.919 & 0.75 \\
+             & ORB      & 0.470 & 0.410 & 0.733 & 0.829 & 1.31 \\
+             & Ours     & \textbf{0.563} & 0.581 & \textbf{0.876} & \textbf{0.952} & 0.75 \\
+             & Ours-bin & 0.509 & \textbf{0.610} & 0.871 & 0.933 & \textbf{0.71} \\
+\midrule
+viewpoint    & SIFT     & 0.528 & 0.335 & 0.630 & 0.761 & 1.90 \\
+             & RootSIFT & 0.538 & \textbf{0.365} & 0.648 & 0.796 & \textbf{1.59} \\
+             & ORB      & 0.494 & 0.148 & 0.448 & 0.596 & 3.62 \\
+             & Ours     & \textbf{0.605} & 0.343 & \textbf{0.691} & \textbf{0.800} & 1.68 \\
+             & Ours-bin & 0.555 & 0.339 & 0.630 & 0.778 & 1.78 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/m3_C_mma_curves.png}
+\caption{Mean matching accuracy against the error threshold on the test split. Solid lines use mutual nearest
+neighbour: ours (red) is above SIFT (blue), RootSIFT (orange) and ORB (green) at every threshold, and the binary
+version (purple, dashed) lies between ours and RootSIFT from 3\,px on. Dotted lines use the ratio test, which raises
+the fraction of correct matches for both SIFT and ours.}
+\label{fig:mma}
+\end{figure}
+
+\paragraph{Statistical significance.} Table~\ref{tab:stats} shows that the gains are not due to a few pairs. Ours has
+a higher MMA@3 than SIFT on 421 of the 440 pairs and than RootSIFT on 430; the 95\% intervals are far from zero. For
+H-acc@3 the evidence is weaker but still clear against SIFT (ours registers 30 pairs that SIFT fails, SIFT 9 that ours
+fails, $p = 0.001$) and against RootSIFT ($p = 0.011$). With the ratio test, the H-acc@3 difference is not significant
+($p = 0.054$).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Paired statistics on the test split (440 pairs). CIs: bootstrap over sequences, 10{,}000 resamples. Win/loss:
+pairs where the first method has higher/lower MMA@3. H-acc only A/B: pairs registered at 3\,px by only one method.}
+\label{tab:stats}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lrlrlrlrr@{}}
+\toprule
+\textbf{Comparison} & \textbf{$\Delta$MMA@3} & \textbf{95\% CI} & \textbf{Win / loss} & \textbf{Wilcoxon $p$} & \textbf{$\Delta$H@3} & \textbf{95\% CI} & \textbf{Only A / B} & \textbf{McNemar $p$} \\
+\midrule
+Ours vs.\ SIFT          & $+0.076$ & $[+0.068, +0.085]$ & 421 / 19  & $3\times10^{-72}$  & $+0.048$ & $[+0.023, +0.073]$ & 30 / 9  & 0.001 \\
+Ours vs.\ RootSIFT      & $+0.066$ & $[+0.059, +0.073]$ & 430 / 10  & $3\times10^{-73}$  & $+0.034$ & $[+0.009, +0.061]$ & 23 / 8  & 0.011 \\
+Ours-bin vs.\ ORB       & $+0.051$ & $[+0.027, +0.074]$ & 288 / 151 & $2\times10^{-14}$  & $+0.161$ & $[+0.118, +0.205]$ & 78 / 7  & $3\times10^{-16}$ \\
+Ours vs.\ SIFT (ratio)  & $+0.148$ & $[+0.126, +0.172]$ & 430 / 8   & $2\times10^{-72}$  & $+0.032$ & $[+0.007, +0.057]$ & 30 / 16 & 0.054 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Speed.} Table~\ref{tab:timing} and Figure~\ref{fig:speed} show the price of the accuracy. On one CPU thread,
+our CNN needs 1.8\,s to describe 2000 keypoints, so the full pipeline takes about 2.2\,s per image, 5.4$\times$ SIFT and
+about 100$\times$ ORB. On the T4 GPU the description takes 75\,ms, faster than SIFT's own descriptor on the CPU, and the
+pipeline time (499\,ms) is then dominated by the SIFT detector, which still runs on the CPU. The binary version has the
+same extraction cost but is matched with the much cheaper Hamming distance. Timings on Colab vary between sessions by
+up to about 20\% (SIFT took 489\,ms in M2 and 410\,ms here; RootSIFT, which only adds a square root, is measured slower
+than SIFT in total but faster in describe-only), so only differences larger than that should be read from the table.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Speed with 2000 SIFT keypoints (CPU = 1 thread; median of 10 runs on 10 fixed HPatches images; GPU = Tesla T4).}
+\label{tab:timing}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Method} & \textbf{ms/image (detect + describe)} & \textbf{ms, describe only} & \textbf{Bytes} \\
+\midrule
+SIFT        & 410.4  & 290.0  & 512 \\
+RootSIFT    & 506.9  & 260.6  & 512 \\
+ORB         & 22.5   & ---    & 32 \\
+Ours (CPU)  & 2225.4 & 1798.2 & 512 (bin: 16) \\
+Ours (GPU)  & 498.8  & 75.3   & 512 (bin: 16) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/m3_C_accuracy_vs_speed.png}
+\caption{Test MMA@3 against CPU time per image (log scale); dot size is proportional to bytes per descriptor. The star
+is our descriptor with description on the GPU (detection still on the CPU). Ours and Ours-bin share the same extraction
+time.}
+\label{fig:speed}
+\end{figure}
+
+\paragraph{Qualitative results.} Figure~\ref{fig:qual} shows three test pairs picked automatically from the numbers:
+the pair where ours gains most over SIFT, the pair where it loses most, and a pair at the median difference.
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Largest gain} (\texttt{v\_charing} 1--3): ours finds three times as many correct matches (203 vs.\ 63;
+        MMA@3 0.45 vs.\ 0.15), most of them on the printed photograph. Yet \emph{both} homographies fail, and ours is
+        further off (corner error 145.8 vs.\ 37.3\,px). The scene shows two walls meeting at a corner, so a single
+        homography cannot explain all correct matches, and many wrong matches remain on the repeated text in the top
+        left. More correct matches therefore do not guarantee a correct registration.
+  \item \textbf{Largest loss} (\texttt{v\_yard} 1--3): the worst pair for ours is only 0.02 below SIFT (MMA@3 0.44 vs.\
+        0.46; corner error 5.2 vs.\ 4.7\,px). Both methods confuse the repeated architectural ornaments in the upper
+        part of the painting.
+  \item \textbf{Typical pair} (\texttt{v\_war} 1--5): a large perspective change of a framed painting. Ours has more
+        correct matches (805 vs.\ 674; MMA@3 0.76 vs.\ 0.70) and a better homography (1.7 vs.\ 3.3\,px).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/m3_C_qualitative.png}
+\caption{SIFT (left) and ours (right) on the same SIFT keypoints. Green: matches within 3\,px of the true position;
+red: wrong matches (at most 60 green and 30 red lines drawn). Top: largest gain of ours, where both homographies
+nevertheless fail. Middle: largest loss of ours (only $-0.02$ MMA@3). Bottom: a typical pair.}
+\label{fig:qual}
+\end{figure}
+
+\paragraph{Registration demo.} Figure~\ref{fig:reg} shows what the matches are used for: image~1 is warped onto
+image~6 with each method's estimated homography, and the result is shown as a checkerboard with the target. The pair
+was chosen automatically as the viewpoint test pair where ours registers correctly and SIFT's error is largest, so it
+is a best case for ours, not a typical one. On this brick wall, a highly repetitive texture under a strong viewpoint
+change, SIFT's homography is completely wrong (631.5\,px), while ours aligns the bricks across the tile borders (0.9\,px).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/m3_C_registration_demo.png}
+\caption{Registration on \texttt{v\_bricks} 1--6. Left: target image. Middle and right: checkerboard of the target and
+image~1 warped with the homography estimated from SIFT and from our matches. Black tiles are outside the warped image.}
+\label{fig:reg}
+\end{figure}
+
+\subsection{Ablation Studies}
+\label{sec:ablation}
+All ablations use only the validation split (20 sequences, 100 pairs) and Notre Dame. SIFT on the validation split
+has MMA@3 0.499 and H-acc@3 0.71. With 100 pairs, one pair changes H-acc by 0.01, so we use MMA@3 to make choices and
+report H-acc for information.
+
+\paragraph{Ablation 1: network width and descriptor size (main design choice).} Our main question is how small the
+descriptor network can be. We trained five models with \emph{the same budget} (8 epochs of 1000 steps, batch 512,
+same seed and data), so that only the size changes (Table~\ref{tab:ablation}, Figure~\ref{fig:ablation}).
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Every model beats SIFT}, even the smallest descriptor (32 dimensions, 128 bytes: MMA@3 0.545 vs.\ 0.499)
+        and the smallest network (width 8, 149k parameters: 0.567).
+  \item \textbf{Descriptor size matters more than width.} At width 16, going from 32 to 64 to 128 dimensions raises
+        MMA@3 from 0.545 to 0.575 to 0.584. At 64 dimensions, doubling the width from 8 to 16 adds only 0.008. Doubling it
+        again from 16 to 32 at 128 dimensions adds 0.008 more, but with 2.2$\times$ the parameters and about 3$\times$
+        the CPU time.
+  \item \textbf{The binary version needs more bits.} After taking the sign, the 128-dimensional models keep most of their
+        accuracy (binary MMA@3 0.527--0.535, FPR95 4--5\%), while the 32-dimensional model loses much more (0.360, FPR95
+        22.9\%).
+  \item \textbf{Selection.} Our rule, fixed before the runs, takes the smallest descriptor within 0.01 MMA@3 of the
+        best model. The best was width 32 / 128 dimensions (0.592); only width 16 / 128 dimensions (0.584) is within
+        0.01, so the final model is width 16 / 128 dimensions, retrained for the full 20 epochs. The 256-byte model
+        (0.575) was 0.017 below the best, so under this rule the float descriptor ends up the same size as SIFT.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Width $\times$ descriptor size, all trained for 8 epochs $\times$ 1000 steps. FPR95 on Notre Dame (lower is
+better); MMA@3 and H-acc@3 on the HPatches validation split (higher is better). Bin = sign of the same descriptor.
+CPU ms: quick timing (describe 2000 keypoints, 1 thread, median of 3 runs on 2 images), useful only for large differences.}
+\label{tab:ablation}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}rrrrrrrrrr@{}}
+\toprule
+\textbf{Width} & \textbf{Dim} & \textbf{Params} & \textbf{Bytes (bin)} & \textbf{FPR95 (\%)} & \textbf{FPR95 bin (\%)} & \textbf{MMA@3} & \textbf{H@3} & \textbf{Bin MMA@3} & \textbf{CPU ms} \\
+\midrule
+8  & 64  & 149{,}000   & 256 (8)  & 2.13 & 11.70 & 0.567 & 0.74 & 0.466 & 277 \\
+16 & 32  & 202{,}640   & 128 (4)  & 2.56 & 22.90 & 0.545 & 0.71 & 0.360 & 731 \\
+16 & 64  & 333{,}712   & 256 (8)  & 1.39 & 10.47 & 0.575 & 0.71 & 0.471 & 664 \\
+16 & 128 & 595{,}856   & 512 (16) & 1.07 & 4.89  & 0.584 & 0.74 & 0.527 & 573 \\
+32 & 128 & 1{,}334{,}560 & 512 (16) & \textbf{0.54} & \textbf{4.10} & \textbf{0.592} & 0.73 & \textbf{0.535} & 1894 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/m3_B_ablation.png}
+\caption{Validation MMA@3 of the five ablation models against bytes per descriptor (left; dot size = parameters) and
+against quick CPU time (right). Dashed line: SIFT (512 bytes). The quick CPU times of the width-16 models are within
+measurement noise of each other; only the width-32 model is clearly slower.}
+\label{fig:ablation}
+\end{figure}
+
+\paragraph{Ablation 2: patch size and orientation.} M1 fixed the patch window at 6 times the keypoint size by hand. Using
+the M2 checkpoint without retraining (PhotoTour patches do not depend on this window), we tried 4, 6, 8 and 10, and the
+window 6 without rotating the patch by the keypoint orientation (Table~\ref{tab:scale}, Figure~\ref{fig:scale}).
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Larger windows are better}: MMA@3 rises steadily from 0.500 (4$\times$) to 0.581 (10$\times$), for both
+        illumination and viewpoint sequences. A larger window gives the network more context around the keypoint. We use 10$\times$ for the final model. Because the best
+        value is at the end of the tested range, a larger window might be even better (Section~\ref{sec:discussion}).
+  \item \textbf{Rotating the patch hurts on HPatches.} Upright patches gave a higher MMA@3 than rotated ones (0.591 vs.\
+        0.550 at 6$\times$), on illumination sequences (where no rotation is needed) and even on viewpoint sequences.
+        HPatches viewpoint sequences contain little in-plane rotation, so the orientation estimate adds noise without
+        being needed. We kept rotated patches, because SIFT, RootSIFT and ORB are all orientation-normalised: an upright
+        descriptor would not be invariant to image rotation, and comparing it with rotation-invariant baselines would
+        not be fair. We report this as a limitation of the benchmark rather than tune for it.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Patch window (times the keypoint size) and orientation, M2 checkpoint (width 16, 64 dimensions), validation split.}
+\label{tab:scale}
+\begin{tabular}{@{}rlrrrrr@{}}
+\toprule
+\textbf{Window} & \textbf{Rotated} & \textbf{MMA@3} & \textbf{MMA@3 illum.} & \textbf{MMA@3 view.} & \textbf{H@3} & \textbf{Matches} \\
+\midrule
+4  & yes & 0.500 & 0.499 & 0.502 & 0.71 & 657 \\
+6  & yes & 0.550 & 0.540 & 0.561 & 0.75 & 701 \\
+8  & yes & 0.568 & 0.556 & 0.580 & 0.72 & 733 \\
+10 & yes & 0.581 & 0.570 & 0.592 & 0.74 & 743 \\
+\midrule
+6  & no  & 0.591 & 0.599 & 0.582 & 0.74 & 597 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/m3_B_patch_scale.png}
+\caption{Validation MMA@3 and H-acc@3 against the patch window. The cross is the upright (not rotated) patch at 6$\times$.
+H-acc@3 moves in steps of 0.01 (one pair) and does not show a clear trend; MMA@3 increases steadily.}
+\label{fig:scale}
+\end{figure}
+
+\paragraph{From M2 to M3.} On all 108 sequences (the M2 setting), the M2 model (64 dimensions, window 6) had MMA@3 0.554
+and H-acc@3 0.754; the final model has 0.586 and 0.772 (Appendix, Table~\ref{tab:all108}). These all-108 numbers include
+the 20 validation sequences and are therefore slightly optimistic; the test-split numbers in Table~\ref{tab:main} are the
+ones we report.
+
+% ------------------------------------------------------------
+\section{Discussion \& Limitations}
+\label{sec:discussion}
+
+\paragraph{What worked.} A small network trained for 37 minutes on one GPU is consistently better than SIFT and
+RootSIFT when everything else in the pipeline is kept fixed. The gain is not concentrated on a few pairs (421 of 440
+pairs improve), and it holds under both illumination and viewpoint change. The binary version is the most useful result
+for low-memory settings: 16 bytes per keypoint and the homography accuracy of RootSIFT.
+
+\paragraph{The patch-level gain is much larger than the image-level gain.} On Notre Dame our FPR95 is 37 times lower than
+SIFT's (0.66\% vs.\ 24.10\%), but on HPatches MMA@3 improves by only 0.076. The descriptor can only choose among the
+keypoints that the SIFT detector provides, and many of them have no true partner in the other image: even at 10\,px,
+MMA stays at 0.66. The ten test pairs where ours performs worst (Appendix, Table~\ref{tab:worst}) are all pairs with
+images 4--6 (the strongest changes), and SIFT also fails on all of them (MMA@3 at most 0.043). On two of them
+(\texttt{i\_brooklyn} 1--5 and 1--6, a strong lighting change), ORB, with its own detector, is clearly better than every
+SIFT-keypoint method. This suggests that these failures come from the detector, not the descriptor.
+
+\paragraph{More correct matches do not always mean a better homography.} MMA and H-acc do not always agree. In the
+largest-gain example (Figure~\ref{fig:qual}, top) ours triples the correct matches and still fails to register a
+non-planar scene, and the ratio test raises MMA@3 by 0.25 while lowering H-acc@3. We therefore report both metrics and
+base our conclusions on homography accuracy where they disagree.
+
+\paragraph{Compactness.} We expected a float descriptor smaller than SIFT to be enough. The ablation shows that smaller
+descriptors are still better than SIFT, but our selection rule preferred the 512-byte model, so our float descriptor is
+more accurate than SIFT \emph{at the same size}, not smaller. The compact result is the binary version. A model chosen
+for size (64 dimensions, 256 bytes, MMA@3 0.575 on validation) is a valid alternative if memory matters more than the
+last 0.01--0.02 MMA@3, but we did not evaluate it on the test split.
+
+\paragraph{Limitations.}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{CPU speed.} On a CPU our pipeline is 5.4$\times$ slower than SIFT and about 100$\times$ slower than ORB.
+        Without a GPU it does not meet a real-time budget. Timings on Colab also vary between sessions by up to about 20\%.
+  \item \textbf{One benchmark, planar scenes.} HPatches scenes are (almost) planar and have little in-plane rotation.
+        Our upright-patch result shows that HPatches can reward choices that would fail on rotated images; results on
+        non-planar 3D scenes or rotated images may differ.
+  \item \textbf{One training seed and short budgets.} Every model was trained once. The ablation used 8 epochs; the
+        differences between the larger models (0.008 MMA@3) are small and may be within seed-to-seed variation.
+  \item \textbf{Small validation split.} 100 validation pairs make H-acc decisions coarse (0.01 per pair); we therefore
+        selected with MMA@3.
+  \item \textbf{Range of the patch-size search.} The best window (10$\times$) is at the end of the tested range.
+  \item \textbf{Binary version not trained for binary output.} The sign is taken after training. Binary-aware training was
+        planned but dropped for lack of time.
+  \item \textbf{Fixed detector and matcher.} We kept the SIFT detector and simple matching on purpose; learned detectors
+        and matchers \citep{detone2018superpoint,lindenberger2023lightglue} would likely address the failures above but
+        were outside our scope.
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+We replaced the SIFT descriptor in a classical matching pipeline by a 0.6M-parameter CNN and evaluated it on 440
+held-out HPatches pairs: it improves MMA@3 from 0.509 to 0.585 and H-acc@3 from 0.732 to 0.780 over SIFT, consistently
+across pairs, and its 16-byte binary form beats ORB and matches RootSIFT's homography accuracy. The price is CPU time
+(about 5$\times$ SIFT), and the float descriptor needs SIFT's 512 bytes for its best accuracy. With more time we would
+train the binary version directly for binary output, test larger patch windows and several seeds, make the network
+faster on the CPU (fewer channels in the first layers, quantisation), and evaluate on non-planar scenes.
+
+% ------------------------------------------------------------
+\section*{Individual Contributions}
+\label{sec:contributions}
+\textbf{Aya Sami Ahmed Salem (Student A)} prepared the HPatches data and protocol, built the classical baselines (SIFT,
+ORB, Harris+SIFT, ratio test, RootSIFT), ran the reproduction check against published numbers, and maintained the
+repository.
+\textbf{Aya Tarek Mohamed Ali (Student B)} designed and trained the descriptor (network, PhotoTour pipeline, loss and
+training), ran the patch-size and width/size ablations, and selected and trained the final model.
+\textbf{Laila Yehia Mohamed Abdelrehim Elgindi (Student C)} defined and tested the evaluation metrics, ran the
+comparisons of all methods, the significance tests and the timing, and produced the qualitative and registration
+figures.
+
+\paragraph{AI-use disclosure.} An LLM assistant was used for code scaffolding and debugging of the Colab notebooks and for editing the prose of this
+report. All experiments were run by the team, all numbers come from our notebooks, and every section was checked and
+rewritten by its author.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\appendix
+\section{Additional Results}
+\label{sec:appendix}
+
+{\raggedright\paragraph{Validation split.} \texttt{i\_books, i\_boutique, i\_dome, i\_ktirio, i\_nijmegen, i\_pinard, i\_ski, i\_toy,
+i\_village, i\_zion, v\_birdwoman, v\_circus, v\_courses, v\_eastsouth, v\_home, v\_man, v\_strand, v\_underground,
+v\_wall, v\_wounded}. All other 88 sequences of the D2-Net subset form the test split.\par}
+
+\paragraph{Final training run.} Figure~\ref{fig:training} shows the training of the final model (width 16, 128
+dimensions, 20 epochs). Validation FPR95 decreases to 0.66\% at epoch 16 (kept) and then stays between 0.66\% and 0.78\%;
+the binary FPR95 is noisier (4.2--8.3\%).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/m3_B_final_training.png}
+\caption{Final model on PhotoTour Liberty. Left: training loss. Right: Notre Dame FPR95 of the float and binary
+descriptors per epoch; the dotted line marks the kept checkpoint.}
+\label{fig:training}
+\end{figure}
+
+\paragraph{All 108 sequences.} Table~\ref{tab:all108} repeats the comparison on all 540 pairs, the setting of M1 and M2.
+It includes the 20 validation sequences and is therefore slightly optimistic for ours.
+
+\begin{table}[H]
+\centering
+\small
+\caption{All 108 sequences (540 pairs). SIFT and ORB are identical to M1 and M2.}
+\label{tab:all108}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{MMA@1} & \textbf{MMA@3} & \textbf{MMA@10} & \textbf{H@1} & \textbf{H@3} & \textbf{H@5} \\
+\midrule
+SIFT              & 0.353 & 0.507 & 0.554 & 0.469 & 0.728 & 0.824 \\
+RootSIFT          & 0.357 & 0.518 & 0.569 & 0.478 & 0.741 & 0.843 \\
+ORB               & 0.253 & 0.485 & 0.560 & 0.285 & 0.583 & 0.698 \\
+Ours (M2, 256 B, window 6) & 0.376 & 0.554 & 0.614 & 0.472 & 0.754 & 0.861 \\
+Ours (final, 512 B)       & 0.389 & 0.586 & 0.662 & 0.463 & 0.772 & 0.857 \\
+Ours-bin (final, 16 B)    & 0.363 & 0.533 & 0.593 & 0.465 & 0.739 & 0.831 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Worst test pairs.} Table~\ref{tab:worst} lists the ten test pairs with the lowest MMA@3 for ours.
+
+\begin{table}[H]
+\centering
+\small
+\caption{The ten test pairs where ours has the lowest MMA@3.}
+\label{tab:worst}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Sequence} & \textbf{Pair} & \textbf{SIFT} & \textbf{RootSIFT} & \textbf{Ours} & \textbf{ORB} \\
+\midrule
+\texttt{v\_there}        & 1--6 & 0.010 & 0.004 & 0.000 & 0.000 \\
+\texttt{i\_londonbridge} & 1--5 & 0.000 & 0.002 & 0.006 & 0.006 \\
+\texttt{v\_there}        & 1--5 & 0.013 & 0.008 & 0.017 & 0.003 \\
+\texttt{i\_tools}        & 1--6 & 0.005 & 0.003 & 0.018 & 0.011 \\
+\texttt{v\_colors}       & 1--6 & 0.026 & 0.014 & 0.031 & 0.060 \\
+\texttt{i\_brooklyn}     & 1--5 & 0.034 & 0.034 & 0.033 & 0.117 \\
+\texttt{i\_brooklyn}     & 1--6 & 0.022 & 0.027 & 0.035 & 0.134 \\
+\texttt{v\_colors}       & 1--5 & 0.022 & 0.023 & 0.041 & 0.088 \\
+\texttt{v\_graffiti}     & 1--6 & 0.006 & 0.008 & 0.052 & 0.007 \\
+\texttt{i\_pool}         & 1--4 & 0.043 & 0.037 & 0.062 & 0.014 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+{\raggedright\paragraph{Reproducibility.} Code: \url{https://github.com/ayatarek1998/dip-p26-compact-deep-descriptors}. The notebooks
+are run in order: \texttt{M3\_A\_rootsift\_and\_reproduction} (CPU, about 20\,min),
+\texttt{M3\_B\_ablation\_and\_final\_model} (T4 GPU, about 2\,h; writes \texttt{checkpoints/m3\_final.pt} and the split
+file \texttt{results/m3\_hpatches\_split.json}), \texttt{M3\_C\_final\_comparison} (T4 GPU, about 25\,min). HPatches is
+read from a zip in the shared Drive folder; PhotoTour is downloaded automatically. Environment: OpenCV 4.14.0, PyTorch
+2.14.1, Tesla T4, seed 42.\par}
+
+\end{document}

@@ -1,0 +1,286 @@
+\documentclass[11pt]{article}
+
+% ============================================================
+% Milestone 1 -- Project Proposal & Literature Review Template
+% DIP Team Project
+% ============================================================
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[round]{natbib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black, urlcolor=blue!50!black}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\title{\LARGE Project Proposal \& Literature Review \\[4pt]
+\large Compact Learned Local Descriptors vs.\ Classical SIFT and ORB for Image Matching}
+\author{
+  Aya Sami Ahmed Salem \and
+  Aya Tarek Mohamed Ali \and
+  Laila Yehia Mohamed Abdelrehim Elgindi
+}
+\date{Milestone 1 --- November 2, 2026 \\{} CSE 681 --- Digital Image Processing}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We investigate whether a short learned local descriptor may match two images more precisely than the traditional SIFT and ORB descriptors while maintaining low memory and runtime costs. A compact convolutional network trained with a triplet loss on the PhotoTour patch dataset replaces only the descriptor while maintaining the SIFT keypoint detector. Mean matching accuracy, homography estimation accuracy, extraction time, and bytes per descriptor are used to assess each approach on the open HPatches benchmark. At a 3-pixel threshold, our replicated baseline yields homography accuracy of 0.728 for SIFT and 0.583 for ORB, with ORB being roughly 13 times faster (34 vs. 447 ms per image on a single CPU thread).
+\end{abstract}
+
+% ------------------------------------------------------------
+\section{Problem Statement \& Motivation}
+\label{sec:motivation}
+Image registration, panoramic stitching, visual localization, and 3D reconstruction all begin with identifying the same physical point in two images of a scene. The typical pipeline finds keypoints, describes the patch surrounding each keypoint with a vector, matches the vectors between images, and then uses RANSAC to eliminate incorrect matches.
+This is the Harris/SIFT/ORB pipeline that we constructed in the course's Week 9 lab. There is a clear trade-off between hand-crafted descriptors: ORB \citep{rublee2011orb} is fast and only requires 32 bytes, but it is less stable under significant viewpoint shifts, whereas SIFT \citep{lowe2004sift} is robust but slow and consumes 128 floating-point values per keypoint. Although they are often bigger networks, learned descriptors like SuperPoint \citep{detone2018superpoint} and HardNet \citep{mishchuk2017hardnet} can be more precise. Practically speaking, we want to know how short a learned descriptor can be and still outperform SIFT, as well as how much speed it costs in comparison to SIFT and ORB on a typical laptop CPU.
+
+% ------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\begin{table}[H]
+\centering
+\caption{Key references.}
+\label{tab:refs}
+\begin{tabular}{@{}p{0.30\linewidth}p{0.12\linewidth}p{0.45\linewidth}@{}}
+\toprule
+\textbf{Reference} & \textbf{Year} & \textbf{Relevance to this project} \\
+\midrule
+\citet{lowe2004sift} (SIFT) & 2004 & Classical baseline descriptor; we also reuse its keypoint detector. \\
+\citet{rublee2011orb} (ORB) & 2011 & Fast binary baseline; sets the speed and memory target. \\
+\citet{balntas2017hpatches} (HPatches) & 2017 & The benchmark and ground-truth homographies we evaluate on. \\
+\citet{mishchuk2017hardnet} (HardNet) & 2017 & Architecture and triplet loss that our compact model is based on. \\
+\citet{detone2018superpoint} (SuperPoint) & 2018 & Learned detector+descriptor; source of the homography accuracy protocol and published SIFT/ORB numbers. \\
+\citet{dusmanu2019d2net} (D2-Net) & 2019 & Defines the mean matching accuracy (MMA) protocol and the 108-sequence subset. \\
+\citet{zhao2023aliked} (ALIKED) & 2023 & Recent lightweight keypoint and descriptor network; shows small models can compete. \\
+\citet{lindenberger2023lightglue} (LightGlue) & 2023 & Recent learned matcher; we keep simple nearest-neighbour matching instead to isolate the descriptor. \\
+\citet{potje2024xfeat} (XFeat) & 2024 & Recent CPU-oriented lightweight features; closest in spirit to our speed/accuracy goal. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The local gradient structure is manually summarized by classical descriptors. While ORB compares pairings of pixel intensities and stores the results as a 256-bit string matched with the Hamming distance \citep{rublee2011orb}, SIFT creates histograms of gradient orientations in a grid around a scale- and rotation-normalized keypoint \citep{lowe2004sift}. A CNN trained on matching and non-matching patches takes the place of these rules in learned patch descriptors. L2-Net \citep{tian2017l2net} introduced a small fully convolutional design for $32\times32$ patches. HardNet \citep{mishchuk2017hardnet} kept the same network but trained it using a hardest-in-batch triplet loss on the PhotoTour dataset \citep{brown2011phototour}, providing significant improvements over SIFT. SuperPoint \citep{detone2018superpoint} and D2-Net \citep{dusmanu2019d2net} jointly learn the detector and the descriptor and are assessed on HPatches \citep{balntas2017hpatches}, which offer image sequences with precise ground-truth homographies.
+
+The goal of recent work is to reduce the cost of learned characteristics. Both ALIKED \citep{zhao2023aliked} and XFeat \citep{potje2024xfeat} are made to be lightweight, with XFeat specifically aiming for quick CPU inference.
+LightGlue \citep{lindenberger2023lightglue} uses an attention-based matcher to enhance the matching stage. Our effort falls somewhere in the middle: we maintain the traditional SIFT detector and straightforward mutual nearest-neighbor matching while just altering the descriptor, meaning that any difference between our descriptor and SIFT results from the descriptor alone. Our contribution is a controlled investigation of the effects of decreasing the size of the descriptor network on accuracy, performance, and memory, including a binary version similar to ORB.
+
+% ------------------------------------------------------------
+\section{Dataset \& Baseline Plan}
+\label{sec:data}
+
+\paragraph{Evaluation data.} The HPatches \emph{sequences} release \citep{balntas2017hpatches} contains 116 scenes, each with six pictures, and ground-truth homographies from image~1 to images 2–6. In accordance with D2-Net \citep{dusmanu2019d2net}, we retain 108 sequences (52 with illumination changes and 56 with viewpoint changes) after removing 8 extremely high-resolution sequences. 540 image pairs are obtained by matching image 1 to photos 2–6. Full-resolution images are used. HPatches is distributed under the MIT license, as stated in its official repository; sequences taken from earlier datasets are credited to their original sources \citep{jacobs2007amos,aanaes2012dtu,cordes2011han,mikolajczyk2005oxford,vonikakis2012phos,yu2011asift}.
+
+\paragraph{Training data.} Similar to HardNet, the descriptor will be trained on the Brown/UBC PhotoTour patches \citep{brown2011phototour} (Liberty for training, Notre Dame for validation). No HPatches image is used for training (except in the last-resort fallback in Section~\ref{sec:risk}). If this release cannot be obtained, we use the original 2007 release \citep{winder2007learning} (Trevi, Notre Dame, Half Dome), built from Photo Tourism reconstructions \citep{snavely2006photo} and provided courtesy of S.~Winder, M.~Brown, N.~Snavely, S.~Seitz and R.~Szeliski.
+
+\begin{table}[H]
+\centering
+\caption{Dataset summary.}
+\label{tab:data}
+\begin{tabular}{@{}p{0.22\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+\toprule
+\textbf{Dataset} & \textbf{Subset used} & \textbf{Link} \\
+\midrule
+HPatches sequences & 108 seq.\ (52 illum.\ + 56 viewp.), 540 pairs, test only & \url{https://github.com/hpatches/hpatches-dataset} \\
+PhotoTour (Liberty) & training patches & \url{http://matthewalunbrown.com/patchdata/patchdata.html} \\
+PhotoTour (Notre Dame) & validation patches (FPR95) & \url{http://matthewalunbrown.com/patchdata/patchdata.html} \\
+PhotoTour 2007 (backup) & training/validation patches & \url{https://phototour.cs.washington.edu/patches/default.htm} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Baseline.} Our baselines are OpenCV SIFT and ORB with up to 2000 keypoints per
+image, mutual nearest-neighbour matching (L2 distance for SIFT, Hamming for ORB) and RANSAC homography estimation
+with a 3-pixel threshold.
+
+\paragraph{Evaluation protocol.} For every pair, we report the homography accuracy H-acc@$t$, which is the fraction of pairs whose estimated homography moves the four image corners to within $t$ pixels of their true positions on average \citep{detone2018superpoint}, and the mean matching accuracy MMA@$t$, which is the fraction of matches whose reprojection error under the ground-truth homography is at most $t$ pixels \citep{dusmanu2019d2net}. The time it takes for a single CPU thread to identify and describe one image is used to calculate speed (median of 10 runs on 10 fixed images after two warm-up runs).
+The bytes per descriptor are also reported. The random seed is fixed to 42. Figure~\ref{fig:protocol} illustrates what MMA measures on an actual pair, and Table~\ref{tab:protocol} summarizes the protocol. We tested the metric code on an actual HPatches pair with matches we created ourselves (so the right values are known), including a known amount of Gaussian noise and a known 4-pixel offset; all tests succeeded.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Evaluation protocol used for all methods.}
+\label{tab:protocol}
+\begin{tabular}{@{}lp{0.78\linewidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Rule} \\
+\midrule
+Data & HPatches, 108 sequences (52 illumination + 56 viewpoint), image 1 vs.\ images 2--6 = 540 pairs, full resolution \\
+Keypoints & up to 2000 per image for every method \\
+Matching & mutual nearest neighbour; L2 distance for float descriptors, Hamming for binary \\
+MMA@$t$ & fraction of matches with error $\le t$ px under the true homography, $t = 1,\dots,10$ px, averaged over pairs \\
+H-acc@$t$ & RANSAC homography (3 px); correct if the mean corner error is $\le t$ px, $t = 1, 3, 5$ px \\
+Speed & time per image (detect + describe), 1 CPU thread, 2 warm-up runs, median of 10 runs, 10 fixed images \\
+Memory & bytes per descriptor \\
+Seed & 42 (image selection and RANSAC) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/m1_protocol_example.png}
+\caption{SIFT matches between a perspective sequence's images 1 and 4. Red lines indicate incorrect matches (only the first 80 correct and 40 incorrect matches are presented), whereas green lines indicate matches that are within 3 pixels of the actual position. MMA@3 = 0.32 for this pair because 205 of the 637 mutual nearest-neighbor matches are accurate. Repeated structures (the several similar posters), which look alike to a local descriptor, account for the majority of incorrect matches.}
+\label{fig:protocol}
+\end{figure}
+
+\paragraph{Baseline numbers.} Table~\ref{tab:baseline} shows our first baseline results on all 540 pairs.  While ORB is roughly 13 times faster (Table~\ref{tab:timing}) and requires 16 times less memory per descriptor, SIFT is the more accurate approach (H-acc@3 of 0.728 against 0.583). When viewpoint changes, ORB is most negatively impacted (H-acc@3 decreases from 0.742 on illumination to 0.436 on viewpoint). A learnt descriptor has the most potential to improve in this area as it is also where SIFT is weakest.
+
+\begin{table}[!htb]
+\centering
+\caption{SIFT and ORB baseline on HPatches (108 sequences, 540 pairs, 2000 keypoints, mutual nearest-neighbour
+matching). Time is per image from the evaluation run; the official speed numbers are in Table~\ref{tab:timing}.}
+\label{tab:baseline}
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+\textbf{Method} & \textbf{Subset} & \textbf{MMA@1} & \textbf{MMA@3} & \textbf{MMA@5} & \textbf{H@1} & \textbf{H@3} & \textbf{H@5} & \textbf{ms/img} \\
+\midrule
+SIFT & overall      & 0.353 & 0.507 & 0.539 & 0.469 & 0.728 & 0.824 & 353 \\
+     & illumination & 0.369 & 0.487 & 0.519 & 0.615 & 0.854 & 0.912 & 268 \\
+     & viewpoint    & 0.337 & 0.526 & 0.558 & 0.332 & 0.611 & 0.743 & 432 \\
+\midrule
+ORB  & overall      & 0.253 & 0.485 & 0.537 & 0.285 & 0.583 & 0.698 & 29 \\
+     & illumination & 0.307 & 0.475 & 0.525 & 0.427 & 0.742 & 0.831 & 23 \\
+     & viewpoint    & 0.203 & 0.495 & 0.548 & 0.154 & 0.436 & 0.575 & 34 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Speed and memory of the baselines (1 CPU thread, 2000 keypoints, median of 10 runs on each of 10 fixed
+images; min and max over the 10 images).}
+\label{tab:timing}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{ms/image (median)} & \textbf{min ms} & \textbf{max ms} & \textbf{Bytes/descriptor} & \textbf{Speed-up vs.\ SIFT} \\
+\midrule
+SIFT & 446.5 & 172.5 & 687.0 & 512 & 1.0$\times$ \\
+ORB  & 34.1  & 23.6  & 57.7  & 32  & 13.1$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------
+\section{Proposed Method}
+\label{sec:method}
+Our pipeline is:
+\begin{enumerate}[leftmargin=*]
+  \item Up to 2000 SIFT keypoints (position, scale, and orientation) can be detected.
+  \item Cut a $32\times32$ patch that is rotated by the keypoint orientation and covers $6\times$ the keypoint size for each keypoint. This is the same area that SIFT utilizes.
+  \item To obtain a 64-dimensional, L2-normalized descriptor, run the patch through a compact CNN.
+  \item Match descriptors between the two images using mutual nearest neighbour, then estimate the homography with RANSAC. \end{enumerate}
+
+\paragraph{Network.} The network is based on L2-Net/HardNet \citep{tian2017l2net,mishchuk2017hardnet}: six $3\times3$ convolution layers with batch normalization and ReLU (two of them with stride 2, so $32\to16\to8$), dropout, and a final $8\times8$ convolution that outputs the descriptor. HardNet has a 128-dimensional output (about 1.3M parameters) and 32 base channels. We get roughly 0.33M parameters and a 256-byte descriptor, which is half the size of SIFT, by reducing the base width to 16 and the output to 64 dimensions. The candidate sizes are compared in Table~\ref{tab:sizes}.
+The output size barely affects the performance for width 16 (about 778 ms per 1000 patches for 32, 64, or 128 dimensions); the cost is determined by the width (width 8 is 2.5$\times$ faster and width 32 is 2.5$\times$ slower). Thus, we retain the other sizes for the ablation and select width 16 with 64 dimensions as our primary model.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Candidate descriptor sizes ($32\times32$ input patch). Time to describe 1000 patches on 1 CPU thread and on a
+Tesla T4 GPU.}
+\label{tab:sizes}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Params (K)} & \textbf{Bytes (float)} & \textbf{Bytes (binary)} & \textbf{CPU ms} & \textbf{GPU ms} \\
+\midrule
+$w=8,\ d=64$    & 149.0  & 256 & 8  & 308.9  & 12.7 \\
+$w=16,\ d=32$   & 202.6  & 128 & 4  & 778.7  & 29.7 \\
+$w=16,\ d=64$ (ours) & 333.7  & 256 & 8  & 778.7  & 29.6 \\
+$w=16,\ d=128$  & 595.9  & 512 & 16 & 775.2  & 29.7 \\
+$w=32,\ d=128$ (HardNet) & 1334.6 & 512 & 16 & 1957.8 & 73.7 \\
+\midrule
+SIFT & --- & 512 & --- & --- & --- \\
+ORB  & --- & --- & 32  & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Training.} We employ the HardNet hardest-in-batch triplet loss, which requires that the distance to each anchor patch's matching patch be at least a margin of 1 smaller than the distance to the batch's nearest non-matching patch.
+We choose the model based on the false-positive rate at 95\% recall (FPR95) on Notre Dame after training with Adam on PhotoTour Liberty.
+
+\paragraph{What is new.} As the network gets smaller (base width $\times$ output dimension), we examine the trade-off between accuracy, speed, and memory instead of just replicating HardNet. We also test a binarized version (sign of each value, 64 bits = 8 bytes) that can be directly compared with ORB. Any variation arises from the description when the same detector is used for all techniques.
+
+\paragraph{Why we expect it to work.} HardNet-style descriptors are known to perform better on patch matching than SIFT \citep{mishchuk2017hardnet}, and new lightweight networks \citep{zhao2023aliked,potje2024xfeat} demonstrate that much of this accuracy can be maintained with fewer parameters. A tiny network simply has to learn robustness to light and perspective distortion because the SIFT detector has already normalized our patches for scale and rotation. Our patch extraction is invariant to rotation, according to a preliminary examination (Figure~\ref{fig:patches}).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\linewidth]{figures/m1_patch_check.png}
+\caption{Patches from an image (top) and a copy rotated by 40$^\circ$ (bottom) that were extracted around the same SIFT keypoints.
+The patches appear identical because they adhere to the keypoint orientation; the black corners represent regions outside of the rotated image.}
+\label{fig:patches}
+\end{figure}
+
+% ------------------------------------------------------------
+\section{Feasibility \& Compute Plan}
+\label{sec:feasibility}
+The project is \textbf{GPU-light} (CPU-OK for evaluation). On a Colab CPU, evaluating SIFT and ORB on all 540 pairs takes a few minutes. The descriptor can be trained on a free Colab T4 GPU or a laptop GPU with 4 GB of memory because it operates on modest $32\times32$ patches. Our training code took 106 ms per training step (batch 512) in a brief test run on a free Colab Tesla T4 GPU, which translates to roughly 35 minutes for the intended M2 training (20 epochs $\times$ 1000 steps).
+About half of that is required for each ablation model. It is not yet a result, but in the same test, the loss steadily dropped on self-made training pairs (Figure~\ref{fig:training}), demonstrating that the training code works end to end. These synthetic pairs were used only to test the code; the real training uses PhotoTour. As a result, every experiment fits within the project window on a laptop-class system. We use PhotoTour Liberty for training and may subsample it (stating the number of patches and the seed) if training is too slow. For testing, datasets are not subsampled (all 108 sequences are used).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/m1_training_pairs.png}\\[4pt]
+\includegraphics[width=0.48\linewidth]{figures/m1_short_training.png}
+\caption{Code test only (not our training data). Top: training pairs created by warping sample images; black corners are outside the warped image (anchor = original patch, positive = same place after rotation, scale, and brightness change). Bottom: a 300-step test run's triplet loss dropped from 0.69 to roughly 0.12.}
+\label{fig:training}
+\end{figure}
+
+\subsection{Minimum Viable Deliverable (MVP)}
+One compact descriptor (width 16, 64 dimensions) trained on PhotoTour Liberty and compared with SIFT and ORB on all
+108 HPatches sequences, using the same detector, matching and metrics: MMA@1--10, H-acc@1/3/5, time per image and
+bytes per descriptor.
+
+\subsection{Stretch Goal}
+\begin{itemize}[leftmargin=*]
+  \item A speed/accuracy ablation over the descriptor size and network width (from width 8 to the HardNet size).
+  \item A binarized descriptor at equal or smaller memory compared to ORB.
+  \item A registration demo that displays the outcome after aligning two photographs with each approach.
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Risk Assessment}
+\label{sec:risk}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{SIFT is superior to the compact descriptor.} Mitigation options include training for a longer period of time, widening the patch, or adjusting its size. As a backup, start with published HardNet weights and reduce the model's size. We report an honest negative result with the accuracy/speed curve, which is still a valid comparison, if it still loses.
+  \item \textbf{The CNN is too slow on CPU.} For each keypoint, the network operates once. According to Table~\ref{tab:sizes}, using our primary model to describe 2000 patches takes roughly 1.6~s on a single CPU thread, which is longer than the entire SIFT pipeline (0.45~s), but only about 60~ms on a T4 GPU. Reduced widths, batching all picture patches, and reporting GPU time individually are examples of mitigation; the ablation clearly illustrates the trade-off.
+  \item \textbf{Training data availability.} The standard PhotoTour release (Liberty / Notre Dame / Yosemite) may not be available for download. If so, we will use the original 2007 release \citep{winder2007learning} (Trevi, Notre Dame, Half Dome), which contains real multi-view patches and is free for research use with acknowledgement; we evaluate only on HPatches so results stay comparable with published work. If models trained on the 2007 release perform poorly on HPatches, we will train on the official HPatches training split and test on its held-out test split.
+\end{itemize}
+
+% ------------------------------------------------------------
+\section{Work Breakdown}
+\label{sec:workbreakdown}
+\begin{table}[H]
+\centering
+\caption{Milestone task allocation}
+\label{tab:tasks}
+\begin{tabular}{@{}p{0.12\linewidth}p{0.26\linewidth}p{0.26\linewidth}p{0.26\linewidth}@{}}
+\toprule
+\textbf{Milestone} & \textbf{Student A} & \textbf{Student B} & \textbf{Student C} \\
+\midrule
+M1 (Wk 3) & HPatches pipeline; SIFT/ORB baseline numbers; literature table
+          & Design of the compact descriptor; patch extraction; training-time estimate
+          & Matching-accuracy and speed protocol; metric code and tests; baseline timing \\
+M2 (Wk 6) & Full SIFT/ORB baseline table (incl.\ Harris and ratio test)
+          & Descriptor trained on PhotoTour, first checkpoint
+          & Preliminary matching comparison, ours vs.\ SIFT/ORB \\
+M3 (Wk 9) & Final classical baseline table; reproduction check
+          & Final descriptor and speed ablation
+          & Full accuracy/speed comparison; registration demo \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
