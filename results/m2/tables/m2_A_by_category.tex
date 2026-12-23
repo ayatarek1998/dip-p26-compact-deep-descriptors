@@ -1,0 +1,20 @@
+\begin{table}
+\caption{Classical baseline split by illumination and viewpoint sequences.}
+\label{tab:m2_baseline_kind}
+\resizebox{\linewidth}{!}{\begin{tabular}{llrrrrrrrrr}
+\toprule
+category & method & MMA@1 & MMA@3 & MMA@5 & MMA@10 & H-acc@1 & H-acc@3 & H-acc@5 & matches & median corner err (px) \\
+\midrule
+illumination & SIFT & 0.369 & 0.487 & 0.519 & 0.533 & 0.615 & 0.854 & 0.912 & 619.988 & 0.719 \\
+illumination & ORB & 0.307 & 0.475 & 0.525 & 0.550 & 0.427 & 0.742 & 0.831 & 710.319 & 1.283 \\
+illumination & Harris+SIFT & 0.453 & 0.709 & 0.840 & 0.913 & 0.427 & 0.804 & 0.908 & 740.654 & 1.319 \\
+illumination & SIFT (ratio 0.8) & 0.507 & 0.680 & 0.720 & 0.737 & 0.608 & 0.854 & 0.931 & 378.858 & 0.733 \\
+illumination & ORB (ratio 0.8) & 0.426 & 0.669 & 0.733 & 0.760 & 0.454 & 0.731 & 0.827 & 392.358 & 1.452 \\
+viewpoint & SIFT & 0.337 & 0.526 & 0.558 & 0.574 & 0.332 & 0.611 & 0.743 & 755.164 & 1.966 \\
+viewpoint & ORB & 0.203 & 0.495 & 0.548 & 0.569 & 0.154 & 0.436 & 0.575 & 720.429 & 3.852 \\
+viewpoint & Harris+SIFT & 0.241 & 0.509 & 0.605 & 0.702 & 0.146 & 0.368 & 0.489 & 620.129 & 5.170 \\
+viewpoint & SIFT (ratio 0.8) & 0.437 & 0.686 & 0.729 & 0.750 & 0.314 & 0.568 & 0.721 & 499.468 & 2.199 \\
+viewpoint & ORB (ratio 0.8) & 0.274 & 0.657 & 0.727 & 0.753 & 0.118 & 0.404 & 0.543 & 391.904 & 4.377 \\
+\bottomrule
+\end{tabular}}
+\end{table}

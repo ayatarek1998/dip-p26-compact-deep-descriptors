@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Full classical baseline on HPatches (108 sequences, 540 pairs, 2000 keypoints, RANSAC 3 px). Main rows use mutual nearest-neighbour matching; "ratio 0.8" rows use Lowe's ratio test on the same features.}
+\label{tab:m2_baseline}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrrrrrr}
+\toprule
+method & MMA@1 & MMA@3 & MMA@5 & MMA@10 & H-acc@1 & H-acc@3 & H-acc@5 & matches & median corner err (px) \\
+\midrule
+SIFT & 0.353 & 0.507 & 0.539 & 0.554 & 0.469 & 0.728 & 0.824 & 690.080 & 1.171 \\
+ORB & 0.253 & 0.485 & 0.537 & 0.560 & 0.285 & 0.583 & 0.698 & 715.561 & 2.081 \\
+Harris+SIFT & 0.343 & 0.606 & 0.718 & 0.804 & 0.281 & 0.578 & 0.691 & 678.159 & 2.242 \\
+SIFT (ratio 0.8) & 0.471 & 0.683 & 0.724 & 0.744 & 0.456 & 0.706 & 0.822 & 441.396 & 1.186 \\
+ORB (ratio 0.8) & 0.347 & 0.663 & 0.730 & 0.757 & 0.280 & 0.561 & 0.680 & 392.122 & 2.563 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,5 @@
+method,metric,M1,M2,difference
+SIFT,MMA@3,0.507,0.507,0.0
+SIFT,H-acc@3,0.728,0.728,-0.0
+ORB,MMA@3,0.485,0.485,0.0
+ORB,H-acc@3,0.583,0.583,0.0
