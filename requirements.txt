@@ -1,8 +1,10 @@
-numpy==2.5.3
-pandas==3.0.5
-opencv-python==5.0.0.93
-matplotlib==3.11.2
-torch==2.15.0
-scikit-image==0.26.0
-opencv-python-headless==4.10.0.84
-ipython==8.29.0
+# versions used for the M3 runs (Google Colab, Tesla T4)
+# OpenCV: M3_A ran on 5.1.0; M3_B and M3_C ran on 4.14.0
+matplotlib==3.10.0
+numpy==2.4.6
+opencv-python==5.1.0.95
+pandas==2.2.3
+scikit-image==0.25.2
+scipy==1.16.3
+torch==2.14.1
+torchvision==0.29.1
