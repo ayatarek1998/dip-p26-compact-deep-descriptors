@@ -2,8 +2,10 @@
 data/
 *.tar.gz
 *.zip
-checkpoints/
 *.pt
+checkpoints/*
+!checkpoints/m2_w16_d64.pt
+!checkpoints/m3_final.pt
 # smoke-test outputs are never committed
 SMOKE_*
 # python / jupyter / latex junk
@@ -15,3 +17,5 @@ __pycache__/
 *.log
 *.out
 *.synctex.gz
+# macOS
+.DS_Store
