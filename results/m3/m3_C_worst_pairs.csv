@@ -1,0 +1,11 @@
+seq,pair,kind,SIFT,RootSIFT,Ours,ORB
+v_there,1-6,viewpoint,0.01,0.004,0.0,0.0
+i_londonbridge,1-5,illumination,0.0,0.002,0.006,0.006
+v_there,1-5,viewpoint,0.013,0.008,0.017,0.003
+i_tools,1-6,illumination,0.005,0.003,0.018,0.011
+v_colors,1-6,viewpoint,0.026,0.014,0.031,0.06
+i_brooklyn,1-5,illumination,0.034,0.034,0.033,0.117
+i_brooklyn,1-6,illumination,0.022,0.027,0.035,0.134
+v_colors,1-5,viewpoint,0.022,0.023,0.041,0.088
+v_graffiti,1-6,viewpoint,0.006,0.008,0.052,0.007
+i_pool,1-4,illumination,0.043,0.037,0.062,0.014

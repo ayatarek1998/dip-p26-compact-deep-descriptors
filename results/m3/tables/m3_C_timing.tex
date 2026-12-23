@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Speed (2000 SIFT keypoints; CPU = 1 thread; median of 10 runs on 10 fixed HPatches images; GPU = Tesla T4).}
+\label{tab:timing}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrr}
+\toprule
+method & ms/image (detect+describe) & ms describe only & bytes/desc \\
+\midrule
+SIFT & 410.400 & 290.000 & 512 \\
+RootSIFT & 506.900 & 260.600 & 512 \\
+ORB & 22.500 & -- & 32 \\
+Ours (CPU) & 2225.400 & 1798.200 & 512 \\
+Ours (GPU) & 498.800 & 75.300 & 512 \\
+\bottomrule
+\end{tabular}}
+\end{table}

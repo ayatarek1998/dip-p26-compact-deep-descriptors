@@ -1,0 +1,9 @@
+Test split: 88 HPatches sequences, 440 pairs (never used for choices)
+Ours (512 B) vs SIFT (512 B):     MMA@3 0.585 vs 0.509 | H-acc@3 0.780 vs 0.732
+Ours vs RootSIFT (512 B):               MMA@3 0.585 vs 0.520 | H-acc@3 0.780 vs 0.745
+Ours-bin (16 B) vs ORB (32 B):      MMA@3 0.533 vs 0.482 | H-acc@3 0.745 vs 0.584
+Ours vs SIFT: MMA@3 diff +0.076 [+0.068, +0.085], wins/losses 421 / 19, Wilcoxon p = 3.3e-72
+Ours vs RootSIFT: MMA@3 diff +0.066 [+0.059, +0.073], wins/losses 430 / 10, Wilcoxon p = 3.4e-73
+Ours-bin vs ORB: MMA@3 diff +0.051 [+0.027, +0.074], wins/losses 288 / 151, Wilcoxon p = 2.2e-14
+Ours (ratio 0.8) vs SIFT (ratio 0.8): MMA@3 diff +0.148 [+0.126, +0.172], wins/losses 430 / 8, Wilcoxon p = 2.4e-72
+CPU ms/image: SIFT 410.4, ORB 22.5, ours 2225.4

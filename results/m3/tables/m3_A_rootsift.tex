@@ -1,0 +1,14 @@
+\begin{table}
+\caption{SIFT vs RootSIFT on the HPatches test split (88 sequences), 2000 keypoints, same keypoints for both. Ratio rows use Lowe's ratio test (0.8) on the same features.}
+\label{tab:rootsift}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrrrrr}
+\toprule
+method & MMA@1 & MMA@3 & MMA@5 & H-acc@1 & H-acc@3 & H-acc@5 & matches & median corner err (px) \\
+\midrule
+SIFT & 0.355 & 0.509 & 0.541 & 0.459 & 0.732 & 0.832 & 686.357 & 1.204 \\
+RootSIFT & 0.360 & 0.520 & 0.554 & 0.468 & 0.743 & 0.855 & 721.609 & 1.147 \\
+SIFT (ratio 0.8) & 0.471 & 0.683 & 0.725 & 0.443 & 0.702 & 0.830 & 441.705 & 1.288 \\
+RootSIFT (ratio 0.8) & 0.505 & 0.742 & 0.789 & 0.450 & 0.723 & 0.830 & 441.661 & 1.292 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,17 @@
+\begin{table}
+\caption{Same methods on all 108 sequences (540 pairs, as in M2). The 20 validation sequences were used to choose the patch size and model size, so the test-split table is the unbiased one.}
+\label{tab:all108}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+method & MMA@3 & H-acc@3 & H-acc@5 & bytes/desc \\
+\midrule
+SIFT & 0.507 & 0.728 & 0.824 & 512 \\
+RootSIFT & 0.518 & 0.741 & 0.843 & 512 \\
+ORB & 0.485 & 0.583 & 0.698 & 32 \\
+Ours & 0.586 & 0.772 & 0.857 & 512 \\
+Ours-bin & 0.533 & 0.739 & 0.831 & 16 \\
+SIFT (ratio 0.8) & 0.683 & 0.706 & 0.820 & 512 \\
+Ours (ratio 0.8) & 0.831 & 0.731 & 0.837 & 512 \\
+\bottomrule
+\end{tabular}}
+\end{table}

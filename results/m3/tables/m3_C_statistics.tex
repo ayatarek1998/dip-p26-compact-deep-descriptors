@@ -1,0 +1,14 @@
+\begin{table}
+\caption{Paired statistics on the test split. CIs: bootstrap over sequences (10000 resamples). Wilcoxon on per-pair MMA@3 differences; exact McNemar on H-acc@3.}
+\label{tab:stats}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrlllrll}
+\toprule
+comparison & mean diff MMA@3 & 95\% CI MMA@3 & wins / losses & Wilcoxon p & mean diff H-acc@3 & 95\% CI H-acc@3 & McNemar p \\
+\midrule
+Ours vs SIFT & 0.076 & [+0.068, +0.085] & 421 / 19 & $<10^{-6}$ & 0.048 & [+0.023, +0.073] & 0.00107 \\
+Ours vs RootSIFT & 0.066 & [+0.059, +0.073] & 430 / 10 & $<10^{-6}$ & 0.034 & [+0.009, +0.061] & 0.0107 \\
+Ours-bin vs ORB & 0.051 & [+0.027, +0.074] & 288 / 151 & $<10^{-6}$ & 0.161 & [+0.118, +0.205] & $<10^{-6}$ \\
+Ours (ratio 0.8) vs SIFT (ratio 0.8) & 0.148 & [+0.126, +0.172] & 430 / 8 & $<10^{-6}$ & 0.032 & [+0.007, +0.057] & 0.0541 \\
+\bottomrule
+\end{tabular}}
+\end{table}

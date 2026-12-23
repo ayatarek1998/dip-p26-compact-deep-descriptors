@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Ablation of network width and descriptor size, all trained for 8 epochs x 1000 steps on PhotoTour Liberty. FPR95 on Notre Dame (lower is better); MMA@3 / H-acc@3 on the HPatches validation split (20 sequences, 100 pairs; higher is better). SIFT on the same split: MMA@3 0.499, H-acc@3 0.710.}
+\label{tab:ablation}
+\resizebox{\linewidth}{!}{\begin{tabular}{rrrrrrrrr}
+\toprule
+width & dim & params & bytes & FPR95 (percent) & val MMA@3 & val H-acc@3 & val bin MMA@3 & CPU ms (quick) \\
+\midrule
+8 & 64 & 149000 & 256 & 2.133 & 0.567 & 0.740 & 0.466 & 276.884 \\
+16 & 32 & 202640 & 128 & 2.563 & 0.545 & 0.710 & 0.360 & 730.695 \\
+16 & 64 & 333712 & 256 & 1.392 & 0.575 & 0.710 & 0.471 & 664.453 \\
+16 & 128 & 595856 & 512 & 1.071 & 0.584 & 0.740 & 0.527 & 573.488 \\
+32 & 128 & 1334560 & 512 & 0.541 & 0.592 & 0.730 & 0.535 & 1893.941 \\
+\bottomrule
+\end{tabular}}
+\end{table}

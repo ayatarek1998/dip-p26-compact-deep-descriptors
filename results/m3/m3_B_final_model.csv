@@ -1,0 +1,4 @@
+model,bytes,FPR95 (%),val MMA@3,val H-acc@3
+SIFT (same keypoints),512,24.101,0.499,0.71
+"M2 checkpoint, MAG 6",256,0.951,0.55,0.75
+"final (w16 d128, MAG 10)",512,0.661,0.589,0.74

@@ -1,0 +1,10 @@
+method,metric,published,our run,difference
+SIFT,eps@1,0.424,0.541,0.117
+SIFT,eps@3,0.676,0.838,0.162
+SIFT,eps@5,0.759,0.891,0.132
+ORB,eps@1,0.15,0.257,0.107
+ORB,eps@3,0.395,0.569,0.174
+ORB,eps@5,0.538,0.707,0.169
+SuperPoint (published only),eps@1,0.31,,
+SuperPoint (published only),eps@3,0.684,,
+SuperPoint (published only),eps@5,0.829,,

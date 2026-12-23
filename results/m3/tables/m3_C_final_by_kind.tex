@@ -1,0 +1,24 @@
+\begin{table}
+\caption{Final comparison on the test split, by illumination and viewpoint sequences.}
+\label{tab:final_kind}
+\resizebox{\linewidth}{!}{\begin{tabular}{llrrrr}
+\toprule
+subset & method & MMA@3 & H-acc@3 & H-acc@5 & matches \\
+\midrule
+illumination & SIFT & 0.488 & 0.843 & 0.910 & 613.667 \\
+illumination & RootSIFT & 0.499 & 0.852 & 0.919 & 649.157 \\
+illumination & ORB & 0.470 & 0.733 & 0.829 & 699.181 \\
+illumination & Ours & 0.563 & 0.876 & 0.952 & 671.476 \\
+illumination & Ours-bin & 0.509 & 0.871 & 0.933 & 671.667 \\
+illumination & SIFT (ratio 0.8) & 0.674 & 0.838 & 0.919 & 384.381 \\
+illumination & Ours (ratio 0.8) & 0.845 & 0.848 & 0.919 & 405.281 \\
+viewpoint & SIFT & 0.528 & 0.630 & 0.761 & 752.730 \\
+viewpoint & RootSIFT & 0.538 & 0.648 & 0.796 & 787.765 \\
+viewpoint & ORB & 0.494 & 0.448 & 0.596 & 714.109 \\
+viewpoint & Ours & 0.605 & 0.691 & 0.800 & 802.965 \\
+viewpoint & Ours-bin & 0.555 & 0.630 & 0.778 & 803.352 \\
+viewpoint & SIFT (ratio 0.8) & 0.692 & 0.578 & 0.743 & 494.048 \\
+viewpoint & Ours (ratio 0.8) & 0.818 & 0.630 & 0.765 & 533.152 \\
+\bottomrule
+\end{tabular}}
+\end{table}

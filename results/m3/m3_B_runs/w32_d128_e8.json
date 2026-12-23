@@ -1,0 +1,23 @@
+{
+ "model": "w32_d128_e8",
+ "width": 32,
+ "dim": 128,
+ "params": 1334560,
+ "bytes": 512,
+ "bin bytes": 16,
+ "best epoch": 8,
+ "FPR95 (%)": 0.5407029137879243,
+ "FPR95 bin (%)": 4.095323921097426,
+ "val MMA@3": 0.5916935545652096,
+ "val MMA@5": 0.6376956869152288,
+ "val H-acc@3": 0.73,
+ "val H-acc@5": 0.81,
+ "val MMA@3 illum": 0.5803929841261585,
+ "val MMA@3 view": 0.6029941250042609,
+ "val matches": 747.54,
+ "val bin MMA@3": 0.5346794163770138,
+ "val bin H-acc@3": 0.71,
+ "quick CPU ms": 1893.9410359998874,
+ "train min": 32.88222923676173,
+ "binary aware": false
+}

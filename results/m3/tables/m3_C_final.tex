@@ -1,0 +1,17 @@
+\begin{table}
+\caption{Final comparison on the HPatches test split (88 sequences, 440 pairs, never used for any design choice). 2000 keypoints; mutual nearest-neighbour matching, except the "ratio 0.8" rows (Lowe's ratio test on the same features). Ours = SIFT keypoints + our 128-d CNN descriptor; Ours-bin = its sign; RootSIFT = Hellinger-normalised SIFT.}
+\label{tab:final}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrrrrrr}
+\toprule
+method & MMA@1 & MMA@3 & MMA@5 & H-acc@1 & H-acc@3 & H-acc@5 & matches & median corner err (px) & bytes/desc \\
+\midrule
+SIFT & 0.355 & 0.509 & 0.541 & 0.459 & 0.732 & 0.832 & 686.359 & 1.204 & 512 \\
+RootSIFT & 0.360 & 0.520 & 0.554 & 0.468 & 0.745 & 0.855 & 721.611 & 1.147 & 512 \\
+ORB & 0.250 & 0.482 & 0.534 & 0.273 & 0.584 & 0.707 & 706.984 & 2.066 & 32 \\
+Ours & 0.389 & 0.585 & 0.634 & 0.457 & 0.780 & 0.873 & 740.209 & 1.157 & 512 \\
+Ours-bin & 0.364 & 0.533 & 0.572 & 0.468 & 0.745 & 0.852 & 740.502 & 1.182 & 16 \\
+SIFT (ratio 0.8) & 0.471 & 0.683 & 0.725 & 0.443 & 0.702 & 0.827 & 441.707 & 1.288 & 512 \\
+Ours (ratio 0.8) & 0.551 & 0.831 & 0.890 & 0.432 & 0.734 & 0.839 & 472.123 & 1.325 & 512 \\
+\bottomrule
+\end{tabular}}
+\end{table}

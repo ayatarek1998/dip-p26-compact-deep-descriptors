@@ -1,0 +1,13 @@
+\begin{table}
+\caption{Reproduction check with the SuperPoint protocol (all 116 HPatches sequences, 480x640, up to 1000 keypoints, nearest-neighbour matching, RANSAC). "published" = DeTone et al. (2018), Table 4; the SuperPoint row is copied from the paper (not run by us).}
+\label{tab:reproduction}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrrr}
+\toprule
+method & published eps@1 & published eps@3 & published eps@5 & our run eps@1 & our run eps@3 & our run eps@5 \\
+\midrule
+SIFT & 0.424 & 0.676 & 0.759 & 0.541 & 0.838 & 0.891 \\
+ORB & 0.150 & 0.395 & 0.538 & 0.257 & 0.569 & 0.707 \\
+SuperPoint (published only) & 0.310 & 0.684 & 0.829 & -- & -- & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}

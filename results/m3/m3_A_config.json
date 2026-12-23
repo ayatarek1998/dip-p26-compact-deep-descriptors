@@ -1,0 +1,25 @@
+{
+ "rootsift": {
+  "sequences": 108,
+  "keypoints": 2000,
+  "ransac": {
+   "ransacReprojThreshold": 3.0,
+   "maxIters": 5000,
+   "confidence": 0.999
+  }
+ },
+ "superpoint_protocol": {
+  "sequences": 116,
+  "size": [
+   480,
+   640
+  ],
+  "keypoints": 1000,
+  "ransac": {
+   "ransacReprojThreshold": 3.0
+  },
+  "matching": "BFMatcher crossCheck=True"
+ },
+ "seed": 42,
+ "opencv": "5.1.0"
+}
