@@ -1,0 +1,14 @@
+\begin{table}
+\caption{Speed (2000 SIFT keypoints; CPU = 1 thread; median of 10 runs on 10 fixed HPatches images).}
+\label{tab:m2_timing}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrr}
+\toprule
+method & ms/image (detect+describe) & ms describe only & bytes/desc \\
+\midrule
+SIFT & 488.800 & 248.900 & 512 \\
+ORB & 23.700 & -- & 32 \\
+Ours (CPU) & 2074.400 & 1749.000 & 256 \\
+Ours (GPU) & 443.900 & 60.500 & 256 \\
+\bottomrule
+\end{tabular}}
+\end{table}
